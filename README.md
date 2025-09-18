@@ -1,0 +1,2 @@
+# DynamoDbTrabalho
+Tabela guardada aqui
