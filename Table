@@ -1,0 +1,95 @@
+import boto3
+from botocore.exceptions import ClientError
+
+# Configuração do DynamoDB
+dynamodb = boto3.resource('dynamodb', region_name='us-east-1')
+table = dynamodb.Table('Users')
+
+# Função para inserir usuário
+def create_user(user_id, name, age, city):
+    try:
+        table.put_item(Item={
+            'userId': user_id,
+            'name': name,
+            'age': age,
+            'city': city,
+            'followers': set(),
+            'following': set(),
+            'favoriteMovies': []
+        })
+        print(f'Usuário {user_id} criado com sucesso.')
+    except ClientError as e:
+        print(f'Erro: {e.response["Error"]["Message"]}')
+
+# Função para seguir outro usuário
+def follow_user(user_id, user_to_follow):
+    try:
+        # Atualiza a lista de following do usuário que segue
+        table.update_item(
+            Key={'userId': user_id},
+            UpdateExpression='ADD following :f',
+            ExpressionAttributeValues={':f': {user_to_follow}}
+        )
+        # Atualiza a lista de followers do usuário seguido
+        table.update_item(
+            Key={'userId': user_to_follow},
+            UpdateExpression='ADD followers :f',
+            ExpressionAttributeValues={':f': {user_id}}
+        )
+        print(f'Usuário {user_id} passou a seguir {user_to_follow}.')
+    except ClientError as e:
+        print(f'Erro: {e.response["Error"]["Message"]}')
+
+# Função para adicionar ranking de filmes (até 10)
+def add_favorite_movies(user_id, movies):
+    # movies = lista de dicionários: [{'rank': 1, 'movieName': 'Nome do Filme'}, ...]
+    if len(movies) > 10:
+        print('Erro: No máximo 10 filmes podem ser adicionados.')
+        return
+    
+    try:
+        table.update_item(
+            Key={'userId': user_id},
+            UpdateExpression='SET favoriteMovies = :movies',
+            ExpressionAttributeValues={':movies': movies}
+        )
+        print(f'Filmes favoritos atualizados para o usuário {user_id}.')
+    except ClientError as e:
+        print(f'Erro: {e.response["Error"]["Message"]}')
+
+# Função para consultar perfil e filmes favoritos de um usuário
+def get_user_profile(user_id):
+    try:
+        response = table.get_item(Key={'userId': user_id})
+        item = response.get('Item', {})
+        if not item:
+            print('Usuário não encontrado.')
+            return
+        
+        print('Perfil do Usuário:')
+        print(f"Nome: {item.get('name')}")
+        print(f"Idade: {item.get('age')}")
+        print(f"Cidade: {item.get('city')}")
+        print(f"Seguindo: {list(item.get('following', []))}")
+        print(f"Seguidores: {list(item.get('followers', []))}")
+        print("Ranking de Filmes favoritos:")
+        for movie in item.get('favoriteMovies', []):
+            print(f"  {movie['rank']}. {movie['movieName']}")
+    except ClientError as e:
+        print(f'Erro: {e.response["Error"]["Message"]}')
+
+# Exemplo de uso
+if _name_ == '_main_':
+    create_user('user1', 'Carlos', 30, 'São Paulo')
+    create_user('user2', 'Ana', 25, 'Rio de Janeiro')
+
+    follow_user('user1', 'user2')
+
+    favorite_movies_user1 = [
+        {'rank': 1, 'movieName': 'O Poderoso Chefão'},
+        {'rank': 2, 'movieName': 'Clube da Luta'},
+        # até 10 filmes
+    ]
+
+    add_favorite_movies('user1', favorite_movies_user1)
+    get_user_profile('user1')
